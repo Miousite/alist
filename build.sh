@@ -3,8 +3,8 @@ builtAt="$(date +'%F %T %z')"
 goVersion=$(go version | sed 's/go version //')
 gitAuthor="Xhofe <i@nn.ci>"
 gitCommit=$(git log --pretty=format:"%h" -1)
-version=$(wget -qO- -t1 -T2 "https://api.github.com/repos/Moiusite/Moiusite-alist/releases/latest" | grep "tag_name" | head -n 1 | awk -F ":" '{print $2}' | sed 's/\"//g;s/,//g;s/ //g')
-webVersion=$(wget -qO- -t1 -T2 "https://api.github.com/repos/Moiusite/Moiusite-alist-web/releases/latest" | grep "tag_name" | head -n 1 | awk -F ":" '{print $2}' | sed 's/\"//g;s/,//g;s/ //g')
+version=$(wget -qO- -t1 -T2 "https://api.github.com/repos/Miousite/alist/releases/latest" | grep "tag_name" | head -n 1 | awk -F ":" '{print $2}' | sed 's/\"//g;s/,//g;s/ //g')
+webVersion=$(wget -qO- -t1 -T2 "https://api.github.com/repos/Miousite/alist-web/releases/latest" | grep "tag_name" | head -n 1 | awk -F ":" '{print $2}' | sed 's/\"//g;s/,//g;s/ //g')
 
 echo "backend version: $version"
 echo "frontend version: $webVersion"
@@ -20,7 +20,7 @@ ldflags="\
 "
 
 FetchWebRelease() {
-  curl -L https://github.com/Moiusite/Moiusite-alist-web/releases/latest/download/dist.tar.gz -o dist.tar.gz
+  curl -L https://github.com/Miousite/alist-web/releases/latest/download/dist.tar.gz -o dist.tar.gz
   tar -zxvf dist.tar.gz
   rm -rf public/dist
   mv -f dist public
