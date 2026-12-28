@@ -1,9 +1,14 @@
 package bootstrap
 
 import (
+	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	stdlog "log"
+	"net"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/alist-org/alist/v3/cmd/flags"
@@ -62,7 +67,7 @@ func InitDB() {
 				if database.DSN != "" {
 					dsn = database.DSN
 				}
-				dB, err = gorm.Open(mysql.Open(dsn), gormConfig)
+				dB, err = openMySQL(dsn, gormConfig)
 			}
 		case "postgres":
 			{
@@ -81,4 +86,67 @@ func InitDB() {
 		log.Fatalf("failed to connect database:%s", err.Error())
 	}
 	db.Init(dB)
+}
+
+// A daemon restart can start the app before the database. Retry only the
+// initial connection, never authentication errors, migrations or writes.
+func openMySQL(dsn string, config *gorm.Config) (*gorm.DB, error) {
+	pool, err := sql.Open("mysql", dsn)
+	if err != nil {
+		return nil, err
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	defer cancel()
+
+	if err := waitMySQL(ctx, pool.PingContext, time.Second); err != nil {
+		pool.Close()
+		return nil, err
+	}
+
+	dialect, ok := mysql.Open(dsn).(*mysql.Dialector)
+	if !ok {
+		pool.Close()
+		return nil, errors.New("unexpected MySQL dialect")
+	}
+
+	dialect.Conn = pool
+	db, err := gorm.Open(dialect, config)
+	if err != nil {
+		pool.Close()
+	}
+
+	return db, err
+}
+
+func waitMySQL(ctx context.Context, ping func(context.Context) error, interval time.Duration) error {
+	for attempt := 0; ; attempt++ {
+		err := ping(ctx)
+		if err == nil {
+			return nil
+		}
+
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+
+		var dns *net.DNSError
+		if !errors.As(err, &dns) &&
+			!errors.Is(err, syscall.ECONNREFUSED) &&
+			!errors.Is(err, syscall.ENETUNREACH) &&
+			!errors.Is(err, syscall.EHOSTUNREACH) &&
+			!errors.Is(err, syscall.ETIMEDOUT) {
+			return err
+		}
+
+		if attempt == 0 {
+			log.Warn("MySQL not ready, retrying initial connection")
+		}
+
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(interval):
+		}
+	}
 }
